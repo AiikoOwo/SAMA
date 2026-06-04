@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Monitoramento Lagoa da Chapadinha</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        :root {
+            --primary: #1a365d; --secondary: #2b6cb0; --success: #2f855a;
+            --danger: #c53030; --warning: #c05621; --bg: #f7fafc;
+            --border: #e2e8f0; --white: #ffffff;
+        }
+
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; color: #2d3748; }
+        
+        /* Navegação */
+        .tabs { display: flex; background: var(--primary); position: sticky; top: 0; z-index: 100; overflow-x: auto; }
+        .tab-btn { 
+            padding: 15px 20px; border: none; background: none; color: white; 
+            cursor: pointer; font-weight: bold; white-space: nowrap; border-bottom: 4px solid transparent; 
+        }
+        .tab-btn.active { border-bottom-color: #63b3ed; background: rgba(255,255,255,0.1); }
+
+        .container { max-width: 1200px; margin: 20px auto; padding: 0 15px; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* Estilo dos Blocos */
+        .card { background: var(--white); padding: 25px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 25px; }
+        .section-title { 
+            background: #edf2f7; padding: 12px 15px; border-left: 6px solid var(--secondary);
+            margin: 30px 0 15px 0; font-weight: bold; color: var(--primary);
+        }
+        
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+        .form-group { display: flex; flex-direction: column; }
+        .full-width { grid-column: 1 / -1; }
+        label { font-size: 0.9em; color: #4a5568; margin-bottom: 6px; font-weight: 700; }
+        .req::after { content: " *"; color: var(--danger); }
+        
+        input, select, textarea { padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 1em; font-family: inherit; }
+        
+        /* Badges de Classificação */
+        .badge { font-size: 0.8em; padding: 5px 10px; border-radius: 4px; font-weight: bold; margin-top: 5px; display: inline-block; background: #eee; }
+
+        /* Anexos */
+        .upload-area { border: 2px dashed var(--secondary); padding: 20px; text-align: center; border-radius: 8px; cursor: pointer; background: #f0f7ff; }
+        .file-list { margin-top: 15px; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+        .file-item { 
+            background: white; border: 1px solid var(--border); padding: 10px; border-radius: 6px; 
+            text-align: center; position: relative; box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .file-item span { font-size: 0.7em; display: block; margin-top: 5px; overflow: hidden; text-overflow: ellipsis; }
+        .file-actions { display: flex; justify-content: center; gap: 10px; margin-top: 8px; }
+        .btn-act { border: none; background: none; cursor: pointer; font-size: 1.1em; }
+        .btn-preview { color: var(--secondary); }
+        .btn-del { color: var(--danger); }
+        .btn-pdf { color: #e53e3e; font-size: 1em; display: inline-flex; align-items: center; gap: 5px; background: #fff5f5; border: 1px solid #fed7d7; padding: 4px 8px; border-radius: 4px; transition: 0.2s; }
+        .btn-pdf:hover { background: #fed7d7; }
+
+        /* Dashboard Responsiva */
+        .dashboard-grid { display: flex; flex-wrap: wrap; gap: 20px; }
+        .chart-container { flex: 2; min-width: 300px; background: white; padding: 15px; border-radius: 8px; border: 1px solid var(--border); height: 400px; }
+        .stats-panel { flex: 1; min-width: 250px; background: #f8fafc; padding: 20px; border-radius: 8px; border: 1px solid var(--border); }
+        
+        .table-wrapper { overflow-x: auto; margin-top: 20px; border: 1px solid var(--border); border-radius: 8px; }
+        table { width: 100%; border-collapse: collapse; min-width: 900px; background: white; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.85em; }
+        th { background: #f8fafc; color: var(--primary); }
+
+        /* Modal */
+        .modal { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.9); z-index: 1000; justify-content: center; align-items: center; }
+        .modal img { max-width: 90%; max-height: 90%; border-radius: 5px; }
+
+        .btn-submit { 
+            background: var(--success); color: white; border: none; padding: 18px; 
+            border-radius: 6px; cursor: pointer; font-size: 1.1em; font-weight: bold; width: 100%; margin-top: 25px;
+        }
+
+        @media (max-width: 768px) {
+            .chart-container { height: 300px; }
+            .form-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<nav class="tabs">
+    <button class="tab-btn active" onclick="switchTab(event, 'aba-cad')">1. Cadastro Técnico</button>
+    <button class="tab-btn" onclick="switchTab(event, 'aba-aud')">2. Dashboard & Auditoria</button>
+</nav>
+
+<div class="container">
+    <div id="aba-cad" class="tab-content active">
+        <form id="formMonitoramento">
+            <div class="card">
+                <h1 style="color: var(--primary); text-align: center; margin-bottom: 5px;">Registro de Coleta de Água</h1>
+                <p style="text-align: center; color: var(--warning); font-weight: bold;">Lagoa da Chapadinha - Itapetininga</p>
+
+                <div class="section-title">1. Dados da Coleta</div>
+                <div class="form-grid">
+                    <div class="form-group"><label class="req">ID da Coleta</label><input type="text" id="c1_id" readonly></div>
+                    <div class="form-group"><label class="req">Data da Coleta</label><input type="date" id="c1_data" required></div>
+                    <div class="form-group"><label class="req">Hora da Coleta</label><input type="time" id="c1_hora" required></div>
+                    <div class="form-group"><label class="req">Local da Coleta</label>
+                        <select id="c1_local" required>
+                            <option value="">Selecione o ponto...</option>
+                            <option value="Ponta Esquerda">Ponta Esquerda</option>
+                            <option value="Meio">Meio</option>
+                            <option value="Ponta Direita">Ponta Direita</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label>Finalidade</label><select id="c1_fin"><option>Monitoramento</option><option>Denúncia</option><option>Rotina</option></select></div>
+                    <div class="form-group"><label>Clima</label><select id="c1_cli"><option>Ensolarado</option><option>Chuva recente</option><option>Nublado</option></select></div>
+                    <div class="form-group"><label>Temp. Ambiente (°C)</label><input type="number" step="0.1" id="c1_temp"></div>
+                    <div class="form-group full-width"><label class="req">Motivação da Análise</label><textarea id="c1_motivacao" rows="2" required placeholder="Descreva a razão técnica, denúncia ambiental ou escopo do monitoramento sazonal..."></textarea></div>
+                    <div class="form-group full-width"><label>Observações Gerais</label><textarea id="c1_obs" rows="2"></textarea></div>
+                </div>
+
+                <div class="section-title">2. Responsável pela Coleta</div>
+                <div class="form-grid">
+                    <div class="form-group"><label class="req">Nome Completo</label><input type="text" id="c2_nome" required></div>
+                    <div class="form-group"><label class="req">CPF / ID Funcional</label><input type="text" id="c2_id" required></div>
+                    <div class="form-group"><label class="req">Cargo/Função</label><input type="text" id="c2_cargo" required></div>
+                    <div class="form-group"><label class="req">Instituição</label><input type="text" id="c2_inst" required></div>
+                    <div class="form-group"><label class="req">Telefone</label><input type="tel" id="c2_tel" required></div>
+                    <div class="form-group"><label>E-mail</label><input type="email" id="c2_mail"></div>
+                </div>
+
+                <div class="section-title">3. Dados da Amostra</div>
+                <div class="form-grid">
+                    <div class="form-group"><label class="req">ID Amostra</label><input type="text" id="c3_id" required></div>
+                    <div class="form-group"><label class="req">Código Frasco</label><input type="text" id="c3_frasco" required></div>
+                    <div class="form-group"><label>Tipo Recipiente</label><input type="text" id="c3_tipo"></div>
+                    <div class="form-group"><label class="req">Volume (mL)</label><input type="number" id="c3_vol" required></div>
+                    <div class="form-group"><label>Preservação</label><select id="c3_pres"><option>Refrigerado</option><option>Ambiente</option></select></div>
+                    <div class="form-group"><label>Recebimento Lab.</label><input type="datetime-local" id="c3_rec_lab"></div>
+                    <div class="form-group"><label>Condição</label><select id="c3_cond"><option>Íntegra</option><option>Vazamento</option></select></div>
+                    <div class="form-group"><label>Prazo Máximo para Análise</label><input type="date" id="c3_prazo"></div>
+                </div>
+
+                <div class="section-title">4. Parâmetros (Classificação Automática - Ministério da Saúde)</div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="req">Turbidez (NTU)</label>
+                        <input type="number" step="0.01" id="c4_turb" required oninput="validaTurb()">
+                        <div id="badge_turb" class="badge">Aguardando valor...</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="req">pH</label>
+                        <input type="number" step="0.01" id="c4_ph" required oninput="validaPH()">
+                        <div id="badge_ph" class="badge">Aguardando valor...</div>
+                    </div>
+                    <div class="form-group"><label class="req">Temp. Água (°C)</label><input type="number" step="0.1" id="c4_tagua" required></div>
+                    <div class="form-group"><label>Cor Aparente</label><input type="text" id="c4_cor"></div>
+                    <div class="form-group"><label>Odor</label><input type="text" id="c4_odor"></div>
+                    <div class="form-group"><label>Condutividade</label><input type="number" id="c4_condut"></div>
+                    <div class="form-group"><label>TDS (Sólidos)</label><input type="number" id="c4_tds"></div>
+                    <div class="form-group"><label>Cloro Residual</label><input type="number" step="0.01" id="c4_cloro"></div>
+                    <div class="form-group"><label>Oxigênio Dissolvido</label><input type="number" step="0.1" id="c4_od"></div>
+                    <div class="form-group"><label>Coliformes Totais</label><input type="text" id="c4_colif"></div>
+                    <div class="form-group"><label>E. coli</label><select id="c4_ecoli"><option>Ausente</option><option>Presente</option></select></div>
+                </div>
+
+                <div class="section-title">5. Resultado e Interpretação</div>
+                <div class="form-grid">
+                    <div class="form-group"><label class="req">Interferência do Solo / Contaminação</label>
+                        <select id="c5_solo" required>
+                            <option value="Nenhuma Detectada">Nenhuma Detectada (Solo Estável)</option>
+                            <option value="Erosão de Margem">Erosão/Assoreamento de Margem</option>
+                            <option value="Lixiviação Agrícola">Lixiviação Agrícola (Nutrientes/Agrotóxicos)</option>
+                            <option value="Infiltração de Efluentes">Infiltração de Efluentes / Contaminação Urbana</option>
+                            <option value="Presença de Rejeitos">Presença de Rejeitos Orgânicos/Sólidos</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label>Situação Geral</label><select id="c5_sit"><option>Em análise</option><option>Potável</option><option>Não potável</option></select></div>
+                    <div class="form-group"><label>Índice de qualidade da água (IQA)</label><input type="text" id="c5_iqa"></div>
+                    <div class="form-group full-width"><label>Parecer Técnico</label><textarea id="c5_par" rows="2"></textarea></div>
+                    <div class="form-group full-width"><label>Recomendações</label><select id="c5_rec"><option>Nenhuma</option><option>Tratamento</option><option>Nova Coleta</option><option>Interdição</option></select></div>
+                </div>
+
+                <div class="section-title">6. Anexos (Fotos, PDFs, DOCX)</div>
+                <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+                    <i class="fa-solid fa-cloud-arrow-up" style="font-size: 2em; color: var(--secondary);"></i>
+                    <p>Clique aqui para adicionar múltiplos arquivos</p>
+                    <input type="file" id="fileInput" multiple hidden onchange="handleFiles(this.files)">
+                </div>
+                <div id="fileList" class="file-list"></div>
+
+                <div class="section-title">7. Controle e Auditoria</div>
+                <div class="form-grid">
+                    <div class="form-group"><label>Usuário que cadastrou</label><input type="text" id="c7_user" value="Admin" readonly></div>
+                    <div class="form-group"><label class="req">Status do Registro</label><select id="c8_stat" required><option>Coletado</option><option>Em análise</option><option>Finalizado</option></select></div>
+                    <div class="form-group"><label>Órgão Responsável</label><input type="text" value="Secretaria do Meio Ambiente" readonly></div>
+                </div>
+
+                <button type="submit" class="btn-submit">Salvar Registro de Coleta</button>
+            </div>
+        </form>
+    </div>
+
+    <div id="aba-aud" class="tab-content">
+        <div class="card">
+            <h2 style="color: var(--primary);">Histórico e Auditoria Comparativa</h2>
+            
+            <div class="dashboard-grid">
+                <div class="chart-container">
+                    <canvas id="meuGrafico"></canvas>
+                </div>
+                <div class="stats-panel">
+                    <h3>Resumo</h3>
+                    <p>Total de Laudos: <b id="stat_total">0</b></p>
+                    <p>Média pH: <b id="stat_ph">0</b></p>
+                    <p>Média Turbidez: <b id="stat_turb">0</b></p>
+                </div>
+            </div>
+
+            <div class="table-wrapper">
+                <table id="tabelaAuditoria">
+                    <thead>
+                        <tr>
+                            <th>ID Coleta</th>
+                            <th>Data</th>
+                            <th>Local</th>
+                            <th>Interferência Solo</th>
+                            <th>pH</th>
+                            <th>Turbidez</th>
+                            <th>Status</th>
+                            <th style="text-align: center;">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="modalPreview" class="modal" onclick="this.style.display='none'">
+    <img id="imgFull">
+</div>
+
+<script>
+    // Mock Data inicializado com dados realistas para evitar painel vazio
+    let db = [
+        {
+            id: 'COL-4821', data: '2026-05-12', hora: '09:30', local: 'Ponta Esquerda', motivacao: 'Monitoramento preventivo sazonal de outono.', finalidade: 'Monitoramento', clima: 'Ensolarado', temp_amb: '24', obs: 'Próximo à área de mata ciliar preservada.', nome: 'Dr. Roberto Santos', id_func: 'FUNC-902', cargo: 'Eng. Ambiental', inst: 'Secretaria do Meio Ambiente', tel: '(15) 99821-2231', mail: 'roberto@meioambiente.gov', amostra_id: 'AMS-901A', frasco: 'FRS-01', tipo: 'Vidro Ambar', vol: '1000', pres: 'Refrigerado', rec_lab: '2026-05-12T11:00', cond: 'Íntegra', prazo: '2026-05-15', ph: 7.20, turb: 3.40, temp_agua: '21.5', cor: 'Incolor', odor: 'Inodoro', condut: '150', tds: '95', cloro: '0.02', od: '7.5', colif: 'Ausente', ecoli: 'Ausente', solo: 'Nenhuma Detectada', sit: 'Potável', iqa: '88', par: 'Parâmetros ideais para preservação da fauna aquática.', rec: 'Nenhuma', stat: 'Finalizado', user: 'Admin'
+        },
+        {
+            id: 'COL-7743', data: '2026-05-28', hora: '14:15', local: 'Ponta Direita', motivacao: 'Denúncia de moradores sobre água barrenta após escoamento de terreno vizinho.', finalidade: 'Denúncia', clima: 'Chuva recente', temp_amb: '19', obs: 'Sedimentos visíveis na superfície.', nome: 'Dra. Luana Costa', id_func: 'FUNC-411', cargo: 'Bióloga', inst: 'CETESB', tel: '(15) 99104-5532', mail: 'luanac@cetesb.sp.gov', amostra_id: 'AMS-904B', frasco: 'FRS-12', tipo: 'Polietileno', vol: '500', pres: 'Refrigerado', rec_lab: '2026-05-28T16:30', cond: 'Íntegra', prazo: '2026-05-30', ph: 5.80, turb: 18.50, temp_agua: '18.0', cor: 'Turva Amarelada', odor: 'Terra Úmida', condut: '340', tds: '220', cloro: '0.00', od: '4.2', colif: 'Presente', ecoli: 'Presente', solo: 'Erosão de Margem', sit: 'Não potável', iqa: '42', par: 'Turbidez elevada e pH ácido causados pelo arraste de solo arável das margens desprotegidas.', rec: 'Tratamento', stat: 'Finalizado', user: 'Admin'
+        }
+    ];
+    let arquivos = [];
+    let chartObj = null;
+
+    // Gerar ID Automático
+    document.getElementById('c1_id').value = 'COL-' + Math.floor(1000 + Math.random()*9000);
+
+    function switchTab(e, id) {
+        document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        e.currentTarget.classList.add('active');
+        if(id === 'aba-aud') initChart();
+    }
+
+    // CLASSIFICAÇÕES AUTOMÁTICAS
+    function validaPH() {
+        const val = parseFloat(document.getElementById('c4_ph').value);
+        const b = document.getElementById('badge_ph');
+        if(isNaN(val)) return;
+        let tipo = val < 7 ? "Ácida" : (val == 7 ? "Neutra" : "Alcalina");
+        let conform = (val >= 6 && val <= 9.5) ? "Conforme" : "Não Conforme";
+        b.innerText = `${tipo} | ${conform}`;
+        b.style.background = conform === "Conforme" ? "#c6f6d5" : "#fed7d7";
+    }
+
+    function validaTurb() {
+        const val = parseFloat(document.getElementById('c4_turb').value);
+        const b = document.getElementById('badge_turb');
+        if(isNaN(val)) return;
+        let nivel = val <= 1 ? "Baixa" : (val <= 5 ? "Moderada" : "Alta");
+        let conform = val <= 5 ? "Conforme" : "Não Conforme";
+        b.innerText = `${nivel} | ${conform}`;
+        b.style.background = conform === "Conforme" ? "#c6f6d5" : "#fed7d7";
+    }
+
+    // ARQUIVOS (CATEGORIA 6)
+    function handleFiles(files) {
+        Array.from(files).forEach(f => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                arquivos.push({ id: Date.now() + Math.random(), name: f.name, type: f.type, src: e.target.result });
+                renderFiles();
+            };
+            if(f.type.startsWith('image')) reader.readAsDataURL(f);
+            else arquivos.push({ id: Date.now() + Math.random(), name: f.name, type: f.type, src: null });
+            renderFiles();
+        });
+    }
+
+    function renderFiles() {
+        const list = document.getElementById('fileList');
+        list.innerHTML = '';
+        arquivos.forEach(f => {
+            const div = document.createElement('div');
+            div.className = 'file-item';
+            const isImg = f.type.startsWith('image');
+            div.innerHTML = `
+                <i class="fa-solid ${isImg ? 'fa-image' : 'fa-file-lines'}" style="font-size: 1.5em; color: #718096"></i>
+                <span>${f.name}</span>
+                <div class="file-actions">
+                    ${isImg ? `<button type="button" class="btn-act btn-preview" onclick="openPreview('${f.src}')"><i class="fa-solid fa-magnifying-glass"></i></button>` : ''}
+                    <button type="button" class="btn-act btn-del" onclick="deleteFile(${f.id})"><i class="fa-solid fa-trash"></i></button>
+                </div>
+            `;
+            list.appendChild(div);
+        });
+    }
+
+    function openPreview(src) {
+        document.getElementById('imgFull').src = src;
+        document.getElementById('modalPreview').style.display = 'flex';
+        event.stopPropagation();
+    }
+
+    function deleteFile(id) {
+        if(confirm("Deseja realmente excluir este anexo?")) {
+            arquivos = arquivos.filter(a => a.id !== id);
+            renderFiles();
+        }
+    }
+
+    // FORMULÁRIO E PERSISTÊNCIA AMPLIADA DE CAMPOS
+    document.getElementById('formMonitoramento').onsubmit = function(e) {
+        e.preventDefault();
+        const registro = {
+            id: document.getElementById('c1_id').value,
+            data: document.getElementById('c1_data').value,
+            hora: document.getElementById('c1_hora').value,
+            local: document.getElementById('c1_local').value,
+            motivacao: document.getElementById('c1_motivacao').value,
+            finalidade: document.getElementById('c1_fin').value,
+            clima: document.getElementById('c1_cli').value,
+            temp_amb: document.getElementById('c1_temp').value,
+            obs: document.getElementById('c1_obs').value,
+            
+            nome: document.getElementById('c2_nome').value,
+            id_func: document.getElementById('c2_id').value,
+            cargo: document.getElementById('c2_cargo').value,
+            inst: document.getElementById('c2_inst').value,
+            tel: document.getElementById('c2_tel').value,
+            mail: document.getElementById('c2_mail').value,
+
+            amostra_id: document.getElementById('c3_id').value,
+            frasco: document.getElementById('c3_frasco').value,
+            tipo: document.getElementById('c3_tipo').value,
+            vol: document.getElementById('c3_vol').value,
+            pres: document.getElementById('c3_pres').value,
+            rec_lab: document.getElementById('c3_rec_lab').value,
+            cond: document.getElementById('c3_cond').value,
+            prazo: document.getElementById('c3_prazo').value,
+
+            ph: parseFloat(document.getElementById('c4_ph').value),
+            turb: parseFloat(document.getElementById('c4_turb').value),
+            temp_agua: document.getElementById('c4_tagua').value,
+            cor: document.getElementById('c4_cor').value,
+            odor: document.getElementById('c4_odor').value,
+            condut: document.getElementById('c4_condut').value,
+            tds: document.getElementById('c4_tds').value,
+            cloro: document.getElementById('c4_cloro').value,
+            od: document.getElementById('c4_od').value,
+            colif: document.getElementById('c4_colif').value,
+            ecoli: document.getElementById('c4_ecoli').value,
+
+            solo: document.getElementById('c5_solo').value,
+            sit: document.getElementById('c5_sit').value,
+            iqa: document.getElementById('c5_iqa').value,
+            par: document.getElementById('c5_par').value,
+            rec: document.getElementById('c5_rec').value,
+
+            stat: document.getElementById('c8_stat').value,
+            user: document.getElementById('c7_user').value
+        };
+
+        db.push(registro);
+        alert("Laudo técnico salvo com sucesso e disponibilizado para auditoria!");
+        this.reset();
+        arquivos = [];
+        renderFiles();
+        
+        // Reset de Badges e ID
+        document.getElementById('badge_ph').innerText = "Aguardando valor...";
+        document.getElementById('badge_ph').style.background = "#eee";
+        document.getElementById('badge_turb').innerText = "Aguardando valor...";
+        document.getElementById('badge_turb').style.background = "#eee";
+        document.getElementById('c1_id').value = 'COL-' + Math.floor(1000 + Math.random()*9000);
+    };
+
+    // PROCESSAMENTO DO DASHBOARD, RENDERS E GRÁFICOS
+    function initChart() {
+        const tbody = document.querySelector("#tabelaAuditoria tbody");
+        tbody.innerHTML = db.map(r => `
+            <tr>
+                <td><b>${r.id}</b></td>
+                <td>${r.data}</td>
+                <td><span class="badge" style="background:#e2e8f0">${r.local}</span></td>
+                <td><small>${r.solo}</small></td>
+                <td>${r.ph.toFixed(2)}</td>
+                <td>${r.turb.toFixed(2)} NTU</td>
+                <td><span class="badge" style="background:${r.stat === 'Finalizado' ? '#c6f6d5' : '#feebc8'}">${r.stat}</span></td>
+                <td style="text-align:center;">
+                    <button type="button" class="btn-pdf" onclick="exportarPDF('${r.id}')">
+                        <i class="fa-solid fa-file-pdf"></i> Exportar
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+        
+        document.getElementById('stat_total').innerText = db.length;
+        document.getElementById('stat_ph').innerText = db.length ? (db.reduce((a,b)=>a+b.ph,0)/db.length).toFixed(2) : 0;
+        document.getElementById('stat_turb').innerText = db.length ? (db.reduce((a,b)=>a+b.turb,0)/db.length).toFixed(2) : 0;
+
+        if(chartObj) chartObj.destroy();
+        const ctx = document.getElementById('meuGrafico').getContext('2d');
+        chartObj = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: db.map(r => `${r.id} (${r.local})`),
+                datasets: [
+                    { label: 'pH', data: db.map(r => r.ph), borderColor: '#2b6cb0', backgroundColor: '#2b6cb0', tension: 0.2 },
+                    { label: 'Turbidez (NTU)', data: db.map(r => r.turb), borderColor: '#c05621', backgroundColor: '#c05621', tension: 0.2 }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+    }
+
+
+    // EXPORTAÇÃO INDIVIDUAL DE ANÁLISES EM PDF ESTRUTURADO
+    function exportarPDF(id) {
+    const item = db.find(r => r.id === id);
+    if (!item) return;
+
+    const esc = (valor) => {
+        if (valor === null || valor === undefined || valor === "") return "—";
+        return String(valor);
+    };
+
+    const templateHtml = document.createElement('div');
+    templateHtml.style.width = '180mm';
+    templateHtml.style.maxWidth = '180mm';
+    templateHtml.style.margin = '0 auto';
+    templateHtml.style.position = 'relative';
+    templateHtml.style.left = '0';
+    templateHtml.style.right = '0';
+    templateHtml.style.padding = '3mm';
+    templateHtml.style.boxSizing = 'border-box';
+    templateHtml.style.fontFamily = 'Segoe UI, Arial, sans-serif';
+    templateHtml.style.fontSize = '11px';
+    templateHtml.style.lineHeight = '1.35';
+    templateHtml.style.color = '#2d3748';
+    templateHtml.style.background = '#ffffff';
+
+    templateHtml.innerHTML = `
+        <div style="text-align:center; border-bottom:3px solid #1a365d; padding-bottom:8px; margin-bottom:10px;">
+            <h1 style="color:#1a365d; margin:0; font-size:18px; line-height:1.2;">
+                Relatório Técnico de Monitoramento Hidrológico
+            </h1>
+            <p style="color:#c05621; font-weight:bold; margin:4px 0 0 0; font-size:12px;">
+                Lagoa da Chapadinha — Itapetininga/SP
+            </p>
+        </div>
+
+        <table style="
+            width:100%;
+            border-collapse:collapse;
+            table-layout:fixed;
+            margin-bottom:10px;
+            margin-left:0;
+            margin-right:auto;
+            font-size:10.5px;
+        ">
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0; width:33.33%;"><b>ID do Registro:</b> ${esc(item.id)}</td>
+                <td style="padding:6px; border:1px solid #e2e8f0; width:33.33%;"><b>Data:</b> ${esc(item.data)}</td>
+                <td style="padding:6px; border:1px solid #e2e8f0; width:33.33%;"><b>Hora:</b> ${esc(item.hora)}</td>
+            </tr>
+            <tr>
+                <td colspan="2" style="padding:6px; border:1px solid #e2e8f0;"><b>Status:</b> ${esc(item.stat)}</td>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Usuário:</b> ${esc(item.user)}</td>
+            </tr>
+        </table>
+
+        <h3 style="color:#2b6cb0; margin:10px 0 6px 0; font-size:12.5px; border-bottom:1px solid #edf2f7; padding-bottom:3px;">
+            1. Localização e Contexto da Coleta
+        </h3>
+
+        <table style="
+            width:100%;
+            border-collapse:collapse;
+            table-layout:fixed;
+            margin-bottom:10px;
+            margin-left:0;
+            margin-right:auto;
+            font-size:10.5px;
+            word-break:break-word;
+        ">
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0; width:28%;"><b>Ponto Geográfico:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.local)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Finalidade:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.finalidade)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Clima:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.clima)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Temp. Ambiente:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.temp_amb)} °C</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Motivação:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.motivacao)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Observações:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.obs)}</td>
+            </tr>
+        </table>
+
+        <h3 style="color:#2b6cb0; margin:10px 0 6px 0; font-size:12.5px; border-bottom:1px solid #edf2f7; padding-bottom:3px;">
+            2. Responsável pela Coleta
+        </h3>
+
+        <table style="
+            width:100%;
+            border-collapse:collapse;
+            table-layout:fixed;
+            margin-bottom:10px;
+            margin-left:0;
+            margin-right:auto;
+            font-size:10.5px;
+            word-break:break-word;
+        ">
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0; width:28%;"><b>Nome Completo:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.nome)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>CPF / ID Funcional:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.id_func)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Cargo/Função:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.cargo)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Instituição:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.inst)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Telefone:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.tel)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>E-mail:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.mail)}</td>
+            </tr>
+        </table>
+
+        <h3 style="color:#2b6cb0; margin:10px 0 6px 0; font-size:12.5px; border-bottom:1px solid #edf2f7; padding-bottom:3px;">
+            3. Dados da Amostra
+        </h3>
+
+        <table style="
+            width:100%;
+            border-collapse:collapse;
+            table-layout:fixed;
+            margin-bottom:10px;
+            margin-left:0;
+            margin-right:auto;
+            font-size:10.5px;
+            word-break:break-word;
+        ">
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0; width:28%;"><b>ID Amostra:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.amostra_id)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Código Frasco:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.frasco)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Tipo Recipiente:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.tipo)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Volume:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.vol)} mL</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Preservação:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.pres)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Recebimento Lab.:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.rec_lab)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Condição:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.cond)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Prazo Máximo:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.prazo)}</td>
+            </tr>
+        </table>
+
+        <h3 style="color:#2b6cb0; margin:10px 0 6px 0; font-size:12.5px; border-bottom:1px solid #edf2f7; padding-bottom:3px;">
+            4. Parâmetros e Classificação Automática
+        </h3>
+
+        <table style="
+            width:100%;
+            border-collapse:collapse;
+            table-layout:fixed;
+            margin-bottom:10px;
+            margin-left:0;
+            margin-right:auto;
+            font-size:10.5px;
+            word-break:break-word;
+        ">
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0; width:28%;"><b>pH:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0; width:22%;">${esc(item.ph)}</td>
+                <td style="padding:6px; border:1px solid #e2e8f0; width:28%;"><b>Turbidez:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0; width:22%;">${esc(item.turb)} NTU</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Temp. Água:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.temp_agua)} °C</td>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Cor Aparente:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.cor)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Odor:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.odor)}</td>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Condutividade:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.condut)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>TDS:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.tds)}</td>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Cloro Residual:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.cloro)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Oxigênio Dissolvido:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.od)}</td>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Coliformes Totais:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.colif)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>E. coli:</b></td>
+                <td colspan="3" style="padding:6px; border:1px solid #e2e8f0;">${esc(item.ecoli)}</td>
+            </tr>
+        </table>
+
+        <h3 style="color:#2b6cb0; margin:10px 0 6px 0; font-size:12.5px; border-bottom:1px solid #edf2f7; padding-bottom:3px;">
+            5. Resultado e Interpretação
+        </h3>
+
+        <table style="
+            width:100%;
+            border-collapse:collapse;
+            table-layout:fixed;
+            margin-bottom:10px;
+            margin-left:0;
+            margin-right:auto;
+            font-size:10.5px;
+            word-break:break-word;
+        ">
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0; width:28%;"><b>Interferência do Solo:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.solo)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Situação Geral:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.sit)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>IQA:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.iqa)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Parecer Técnico:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.par)}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px; border:1px solid #e2e8f0;"><b>Recomendações:</b></td>
+                <td style="padding:6px; border:1px solid #e2e8f0;">${esc(item.rec)}</td>
+            </tr>
+        </table>
+
+        <div style="
+            margin-top:10px;
+            padding-top:8px;
+            border-top:1px solid #e2e8f0;
+            text-align:center;
+            font-size:9.5px;
+            color:#718096;
+        ">
+            Laudo emitido por <b>${esc(item.user)}</b> — Secretaria Municipal de Meio Ambiente
+        </div>
+    `;
+
+    const configuracoes = {
+        margin: [10, -20, 4, 4],
+        filename: `Laudo_Tecnico_${item.id}_Chapadinha.pdf`,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: {
+          scale: 1.5,
+          useCORS: true,
+          scrollY: 0,
+          windowWidth: 500,
+          windowHeight: templateHtml.scrollHeight
+        },
+        jsPDF: {
+            unit: 'mm',
+            format: 'a4',
+            orientation: 'portrait'
+        },
+        pagebreak: {
+            mode: ['avoid-all', 'css', 'legacy']
+        }
+    };
+
+    html2pdf()
+        .set(configuracoes)
+        .from(templateHtml)
+        .save();
+}
+</script>
+
+</body>
+</html>
